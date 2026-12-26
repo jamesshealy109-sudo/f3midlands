@@ -2,7 +2,7 @@ F3 MIDLANDS SOURCE-OF-TRUTH REPLACEMENT
 
 1. Keep the repository's hidden .git directory.
 2. Replace the repository contents with this package.
-3. Verify the GitHub Actions secret is named F3_NATION_API_KEY.
+3. Verify the five region IDs and the client identifier in the GitHub Actions workflow.
 4. Commit and push to main.
 5. Open the Actions run and confirm these messages appear:
    - F3 target organizations: ...

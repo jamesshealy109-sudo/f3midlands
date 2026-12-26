@@ -12,6 +12,4 @@ This is the complete deployable repository configured for:
 
 Keep the local `.git` folder, delete the other repository contents, then extract all files from this ZIP directly into the repository root. Commit and push to `main`.
 
-The GitHub Actions repository secret must remain named:
-
-`F3_NATION_API_KEY`
+The public F3 Nation directory sync uses a client identifier and requires no API key.

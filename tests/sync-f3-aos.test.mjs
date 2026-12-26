@@ -14,6 +14,10 @@ const { orgs: areas } = await fixture('areas');
 const { orgs: aos } = await fixture('aos');
 const { events } = await fixture('events');
 const markers = await fixture('markers');
+for (const event of events.slice(1)) {
+  const pin = markers.find(([id]) => id === event.locationId);
+  pin[6].push([event.id, event.name, event.dayOfWeek, event.startTime, [], null, null, '2023-01-01', null]);
+}
 
 // Put both target regions beyond the first page. Keep the area between Lexington and Serpent.
 const parents = [
@@ -28,6 +32,7 @@ const sessions = [
   ...Array.from({ length: 100 }, (_, i) => ({ ...events[0], id: 6000 + i, isPrivate: true })),
   { ...events[0], id: 7001, endDate: '2020-01-01' },
   { ...events[0], id: 7002, eventTypes: [{ eventCategory: 'second_f' }] },
+  { ...events[0], id: 7003 },
   { ...events[0], startDate: '2023-09-01T00:00:00Z', endDate: '2099-12-31' },
   ...events.slice(1),
 ];
@@ -47,15 +52,17 @@ async function simulate(t, change = () => {}, extra = {}) {
   const requests = [];
   const server = createServer((req, res) => {
     const { pathname, searchParams: params } = new URL(req.url, 'http://localhost');
-    requests.push({ pathname, params });
+    requests.push({ pathname, params, headers: req.headers });
     const index = Number(params.get('pageIndex'));
     const page = (rows) => rows.slice(index * 100, index * 100 + 100);
     let body;
     if (pathname === '/org') {
       const rows = params.has('parentOrgIds') ? children : parents;
       body = { orgs: page(rows), total: rows.length };
-    } else if (pathname === '/map/event/all') {
+    } else if (pathname === '/event') {
       body = { events: page(sessions), totalCount: sessions.length };
+    } else if (pathname === '/event/id/7003') {
+      body = { event: { id: 7003, endDate: '2020-07-31' } };
     } else if (pathname === '/map/location/events-and-locations') {
       body = markers;
     } else {
@@ -69,7 +76,6 @@ async function simulate(t, change = () => {}, extra = {}) {
   t.after(() => server.close());
   const env = {
     F3_API_BASE_URL: 'http://127.0.0.1:' + server.address().port,
-    F3_NATION_API_KEY: 'unit-test-only',
     F3_TARGET_ORG_IDS: '100,200',
     F3_MIN_AO_COUNT: '3',
     F3_MIN_EVENT_COUNT: '4',
@@ -85,7 +91,13 @@ async function simulate(t, change = () => {}, extra = {}) {
 test('requests all pages of matching organizations and public workouts, then records freshness', async (t) => {
   const result = await simulate(t);
   assert.equal(result.code, 0, result.stderr);
-  const paginated = result.requests.filter(({ pathname }) => !pathname.includes('location'));
+  for (const {headers} of result.requests) {
+    assert.equal(headers.client, 'f3-midlands-site');
+    assert.equal(headers.authorization, undefined);
+  }
+  const paginated = result.requests.filter(({ pathname }) => ['/org', '/event'].includes(pathname));
+  assert.deepEqual(result.requests.filter(({ pathname }) => pathname.startsWith('/event/id/')).map(r => r.pathname), ['/event/id/7003']);
+  assert.match(result.stdout, /Skipping expired event 7003/);
   assert.deepEqual(paginated.map(({ params }) => params.get('pageIndex')), ['0', '1', '0', '1', '0', '1']);
   for (const { params } of paginated) assert.equal(params.get('pageSize'), '100');
   assert.deepEqual(paginated[2].params.getAll('parentOrgIds'), ['100', '200', '110']);
@@ -102,6 +114,7 @@ test('requests all pages of matching organizations and public workouts, then rec
 });
 
 for (const [label, change, expected, options] of [
+  ['unconfirmed end date', (body) => { if (body.event) delete body.event.endDate; }, /Unable to confirm end date/],
   ['missing organization total', (body) => { delete body.total; }, /missing valid total/],
   ['repeated event ID', (body, index) => { if (body.events && index === 1) body.events[0] = sessions[0]; }, /duplicate or invalid/],
   ['short first event page', (body, index) => { if (body.events && !index) body.events.pop(); }, /incomplete or oversized/],

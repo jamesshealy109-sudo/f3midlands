@@ -117,9 +117,7 @@ jobs:
             --no-fund \
             --loglevel=http
 
-      - name: Generate complete AO directory from F3 Nation
-        env:
-          F3_NATION_API_KEY: ${{ secrets.F3_NATION_API_KEY }}
+      - name: Generate complete AO directory from public F3 Nation data
         run: npm run sync:aos
 
       - name: Record schedule freshness

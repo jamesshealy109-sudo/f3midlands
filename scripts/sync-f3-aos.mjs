@@ -15,7 +15,6 @@ const envPath = path.join(repositoryRoot, '.env');
 await loadLocalEnv(envPath);
 
 const API_BASE_URL = (process.env.F3_API_BASE_URL || 'https://api.f3nation.com/v1').replace(/\/$/, '');
-const API_KEY = process.env.F3_NATION_API_KEY?.trim();
 const API_CLIENT = process.env.F3_API_CLIENT?.trim() || 'f3-midlands-site';
 const TARGET_ORG_IDS = parseIntegerList(process.env.F3_TARGET_ORG_IDS || '');
 const TARGET_ORG_NAMES = parseCsv(
@@ -32,9 +31,6 @@ const syncTimestamp = new Date().toISOString();
 const localDay = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/New_York' }).format(new Date(syncTimestamp));
 
 try {
-  if (!API_KEY && !FIXTURE_DIR) {
-    throw new Error('F3_NATION_API_KEY is not set. No generated AO data was written.');
-  }
   const payloads = FIXTURE_DIR
     ? await loadFixturePayloads(FIXTURE_DIR)
     : await fetchAllSourcePayloads();
@@ -139,10 +135,45 @@ async function fetchAllSourcePayloads() {
     ? { regionIds: [...targetIds] }
     : { aoIds: aos.map((ao) => ao.id) };
   const [events, markers] = await Promise.all([
-    fetchPages('/map/event/all', 'events', { statuses: ['active'], eventCategories: ['first_f'], ...scope }),
+    fetchPages('/event', 'events', { statuses: ['active'], eventCategories: ['first_f'], ...scope }),
     fetchJson(`${API_BASE_URL}/map/location/events-and-locations`),
   ]);
-  return { organizations, aos, events, markerRows: extractArrayPayload(markers) };
+  const markerRows = extractArrayPayload(markers);
+  await completeEventDates(events, markerRows);
+  return { organizations, aos, events, markerRows };
+}
+
+// The public list can omit endDate even when an expired series is marked
+// active. Map pins carry dates for current events. Look up missing IDs directly
+// so an event with no pin isn't assumed to be expired or ongoing.
+async function completeEventDates(events, markerRows) {
+  const missing = new Map(events.filter((event) =>
+    event.endDate === undefined && isActivePublicFirstFEvent(event),
+  ).map((event) => [Number(event.id), event]));
+  for (const marker of markerRows) {
+    if (!Array.isArray(marker?.[6])) continue;
+    for (const tuple of marker[6]) {
+      if (!Array.isArray(tuple) || tuple.length < 9) continue;
+      const event = missing.get(Number(tuple[0]));
+      if (!event) continue;
+      event.endDate = tuple[8];
+      missing.delete(Number(event.id));
+    }
+  }
+  if (missing.size > 10) {
+    throw new Error(`Missing map dates for ${missing.size} events. Check the F3 map feed before retrying.`);
+  }
+  for (const [id, event] of missing) {
+    const payload = await fetchJson(`${API_BASE_URL}/event/id/${id}`);
+    const detail = unwrapCandidates(payload).find((value) => value?.event)?.event;
+    if (Number(detail?.id) !== id || detail.endDate === undefined) {
+      throw new Error(`Unable to confirm end date of event ${id}.`);
+    }
+    event.endDate = detail.endDate;
+    if (event.endDate && dateOnly(event.endDate) < localDay) {
+      console.log(`Skipping expired event ${id} (ended ${dateOnly(event.endDate)}).`);
+    }
+  }
 }
 
 // The F3 API returns only one small page when pagination is omitted. Even when
@@ -191,7 +222,6 @@ async function fetchJson(url) {
     const response = await fetch(url, {
       headers: {
         Accept: 'application/json',
-        Authorization: `Bearer ${API_KEY}`,
         client: API_CLIENT,
       },
       signal: controller.signal,

@@ -21,13 +21,9 @@ The following values come from F3 Nation:
 
 There is no merge with the old hand-maintained AO JSON and no city/name heuristic used to create AO records.
 
-## GitHub secret
+## Public API
 
-Create a repository Actions secret named exactly:
-
-```text
-F3_NATION_API_KEY
-```
+The refresh uses the [F3 Nation public API](https://api.f3nation.com/docs) with a client identifier. No API key is needed. The sync checks event end dates against map data and individual event details before publishing the schedule.
 
 ## Site scope
 
@@ -59,7 +55,7 @@ npm run check
 npm run build:static
 ```
 
-The fixture test is a dry run. A clean checkout ships an empty directory until a sync runs. For a fresh local build, copy `.env.example` to `.env`, add a valid API key, select the region IDs above, and run:
+The fixture test is a dry run. A clean checkout ships an empty directory until a sync runs. For a fresh local build, copy `.env.example` to `.env`, select the region IDs above, and run:
 
 ```bash
 npm run build

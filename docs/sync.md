@@ -22,10 +22,12 @@ The production workflow requires a listing from every selected region, at least 
 
 Run `node --test tests/sync-f3-aos.test.mjs` on Node 22 or later. The tests use a loopback server and temporary copies. They require no credentials and leave the checkout's generated data unchanged.
 
-The full event endpoint requires the existing `F3_NATION_API_KEY` secret. For an authorized local check, set the same region IDs and count thresholds as the workflow and run `npm run sync:aos` with `F3_SYNC_DRY_RUN=true`. The dry run validates both feeds and skips all writes.
+The public `/event` listing uses the client identifier and requires no API key. The listing can omit end dates, so the sync fills them from public map event tuples. It looks up individual events missing from those tuples at `/event/id/{id}`. If more than ten lookups would be needed or a date cannot be confirmed, the refresh stops. A series ends after its last day in Eastern time.
+
+For a local check, set the same region IDs and count thresholds as the workflow and run `npm run sync:aos` with `F3_SYNC_DRY_RUN=true`. The dry run validates the public feeds and skips all writes.
 
 1. Check the [workflow status](https://github.com/jamesshealy109-sudo/f3midlands/actions/workflows/deploy.yml). If GitHub shows inactivity, a repository maintainer must enable it before scheduled refreshes resume.
-2. Run the workflow manually on the review branch to validate with the repository secret. Only the main branch can upload the Pages artifact or deploy. Review the sync logs for all five regional counts and the summary for the UTC refresh time before merging.
+2. Run the workflow manually on the review branch to validate the public feeds. Only the main branch can upload the Pages artifact or deploy. Review the sync logs for all five regional counts and the summary for the UTC refresh time before merging.
 3. Verify the deploy step and compare the public refresh date and several different workouts against F3 Nation. Check a weekday and Saturday at the same AO, and one listing in each smaller region.
 4. Confirm the next scheduled run arrives. The configured interval is six hours. Monitor the published timestamp independently so a disabled schedule can be detected even when no workflow runs.
 
