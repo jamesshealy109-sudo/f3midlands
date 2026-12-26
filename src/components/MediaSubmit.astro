@@ -1,0 +1,89 @@
+---
+import { aoSlug, SITE_URL, type AoListing } from '../lib/seo';
+import { reviewAddress, composeMail } from '../lib/submissions';
+interface Props { ao: AoListing }
+const {ao}=Astro.props;
+const group = { name: ao.name, code: String(ao.apiAoId || ao.id.replace(/^f3-ao-/,'')), region: ao.region, url: SITE_URL+'/workouts/'+aoSlug(ao)+'/' };
+const note = composeMail('[F3 Schedule] [AO '+group.code+'] '+group.name+' | '+group.region,
+  ['Group: '+group.name+' · '+group.region, group.url, 'Your name or F3 name: ', 'Date affected: ', 'Cancellation, move or correction: ', 'Time and exact meeting point: ', 'Who can confirm this change? '].join('\n'));
+---
+<section id="media" aria-labelledby="media-heading">
+  <div class="shell submit-grid">
+    <div>
+      <p class="eyebrow">From the men of {ao.name}</p>
+      <h2 id="media-heading">Share photos or video</h2>
+      <p>Have a group shot, a finish line or a good look at where everyone meets? Send it to the Midlands team for review.</p>
+      <p>Attach files in your email app or paste a private album link. Tell us exactly which items we can use. Nothing posts automatically.</p>
+      <a class="correction" href={note}>Report a schedule change ↗</a>
+    </div>
+    <div>
+      <form id="media-form" data-group={JSON.stringify(group)} method="dialog">
+        <div class="stamp">{ao.name} · {ao.region} · AO {group.code}</div>
+        <label>Your name or F3 name<input id="media-name" required maxlength="60" pattern=".*[^\s\x7c].*" autocomplete="nickname" placeholder="Who should we credit?" /></label>
+        <div class="pair">
+          <label>Event or workout<input id="media-event" required maxlength="85" pattern=".*[^\s\x7c].*" placeholder="Saturday bootcamp" /></label>
+          <label>Date (optional)<input id="media-date" type="date" /></label>
+        </div>
+        <label class="agree"><input type="checkbox" id="media-permission" /><span>I have permission to offer the items I identify for public use. Leave unchecked for private review only.</span></label>
+        <button type="submit" class="btn primary">Open email draft ↗</button>
+        <small>Attach your media and send from your email account. The team will see your sending address.</small>
+      </form>
+      <details class="alternative">
+        <summary>Using webmail? Copy the email details</summary>
+        <p>Send to <b>{reviewAddress}</b>. Keep the group ID in the subject.</p>
+        <label>Subject<input id="media-subject" readonly value={'[F3 Media] [AO '+group.code+'] '+ao.name+' | '+ao.region} /></label>
+        <label>Message<textarea id="media-text" rows="7" readonly>{'Your name, event and date, attached files or review link and permission for use.\n'+group.url}</textarea></label>
+        <button type="button" id="copy-mail" class="btn secondary">Copy email details</button>
+        <span role="status" id="copy-result"></span>
+      </details>
+      <p role="status" id="media-status"></p>
+    </div>
+  </div>
+</section>
+<script>
+  import { makeSubmission,reviewAddress,type Group } from '../lib/submissions';
+  const form = document.querySelector<HTMLFormElement>('#media-form')!;
+  const group:Group = JSON.parse(form.dataset.group!);
+  const input=(id:string)=>document.getElementById(id) as HTMLInputElement;
+  const status=document.getElementById('media-status')!;
+  function update(){
+    const draft=makeSubmission(group,input('media-name').value || '[your name]',input('media-event').value || '[event]',input('media-date').value,input('media-permission').checked);
+    input('media-subject').value=draft.subject;
+    input('media-text').value=draft.body;
+    return draft;
+  }
+  update();
+  form.addEventListener('input',()=>{status.textContent=''; update()});
+  form.addEventListener('submit',e=>{
+    e.preventDefault();
+    const draft=update();
+    status.textContent='Finish in your email app. If it didn’t open, copy the email details above. This page hasn’t sent any files.';
+    window.location.href=draft.href;
+  });
+  document.querySelector('#copy-mail')!.addEventListener('click',async()=>{
+    if (!form.reportValidity()) return;
+    const draft=update(),feedback=document.getElementById('copy-result')!;
+    try {await navigator.clipboard.writeText('To: '+reviewAddress+'\nSubject: '+draft.subject+'\n\n'+draft.body);feedback.textContent=' Email details copied.'}
+    catch {feedback.textContent=' Select and copy the fields above.'}
+  });
+</script>
+<style>
+  #media{padding:clamp(42px,6vw,88px) 0;background:#ece9e0;color:var(--ink);border-top:1px solid var(--line)}
+  .submit-grid{display:grid;grid-template-columns:4fr 5fr;gap:7%;align-items:start}
+  h2{font-size:clamp(1.9rem,3vw,2.6rem);margin:.45em 0}
+  p:not(.eyebrow){color:var(--muted);margin:.75em 0}
+  form{display:grid;gap:16px}
+  .stamp{font-size:.88rem;font-weight:750}
+  label{display:grid;gap:6px;font-size:.9rem;font-weight:680;min-width:0}
+  input:not([type=checkbox]),textarea{font:400 1rem/1.35 system-ui;background:white;color:var(--ink);border:1px solid #adb4b6;border-radius:6px;padding:12px 10px;min-height:46px;width:100%;min-width:0}
+  .pair{display:grid;gap:12px;grid-template-columns:1.3fr 1fr}
+  .agree{display:flex;gap:12px;font-weight:450;align-items:start}
+  input[type=checkbox]{width:19px;height:19px;flex:none;margin:3px 0;accent-color:var(--mark)}
+  .btn{justify-self:start}
+  .alternative{margin-top:20px;border-top:1px solid #bfc4c3;padding-top:12px}
+  .alternative summary,.correction{font-weight:720;color:var(--mark);cursor:pointer}
+  .alternative label{margin-bottom:14px}
+  .alternative p{overflow-wrap:anywhere}
+  @media(max-width:760px){.submit-grid{grid-template-columns:1fr;gap:26px}}
+  @media(max-width:510px){.pair{grid-template-columns:1fr}}
+</style>

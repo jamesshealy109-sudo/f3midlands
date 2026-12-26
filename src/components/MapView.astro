@@ -1,0 +1,85 @@
+---
+const tiles = import.meta.env.PUBLIC_F3_MAP_TILES || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+---
+<button type="button" id="open-map" aria-haspopup="dialog" aria-controls="places">
+  <svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><path d="M2 5 8 2l8 3 6-3v17l-6 3-8-3-6 3Z M8 2v17M16 5v17"/></svg> View map
+</button>
+<dialog id="places" aria-labelledby="map-title" data-tiles={tiles}>
+  <div class="map-h"><h2 id="map-title">Meeting points</h2><button type="button" id="close-map" autofocus>Close ×</button></div>
+  <p id="map-note" role="status"></p>
+  <div id="midlands-map" aria-label="Map of matching workout locations"></div>
+  <p class="map-fallback"><a href="https://map.f3nation.com/?lat=34&lng=-81.14&zoom=10" target="_blank" rel="noopener">Open the F3 Nation map ↗</a></p>
+</dialog>
+<script>
+  import type { Result } from '../lib/finder';
+  import { formatTime } from '../lib/finder';
+  import 'leaflet/dist/leaflet.css';
+  const finder = document.getElementById('find') as HTMLElement & {finderSessions?:Result[]};
+  const modal = document.querySelector<HTMLDialogElement>('#places')!;
+  const note = document.getElementById('map-note')!;
+  const canvas = document.getElementById('midlands-map')!;
+  let instance:import('leaflet').Map|undefined;
+  let markers:import('leaflet').LayerGroup;
+  const link=(label:string,url:string)=>{
+    const a=document.createElement('a'); a.textContent=label; a.href=url;
+    return a;
+  };
+  document.getElementById('close-map')!.onclick=()=>modal.close();
+  document.getElementById('open-map')!.onclick=async()=>{
+    modal.showModal();
+    const sessions = finder.finderSessions||[];
+    const groups=new Map<string,Result[]>();
+    let missing=0;
+    for (const s of sessions) {
+      if (!Number.isFinite(s.latitude)||!Number.isFinite(s.longitude)){missing++;continue}
+      const id=String(s.latitude)+','+String(s.longitude);
+      const items=groups.get(id)||[]; items.push(s);groups.set(id,items);
+    }
+    note.textContent=groups.size?(groups.size+' meeting '+(groups.size===1?'point':'points')+' for your search. Select a pin for details.'):'No matching locations to map.';
+    if(missing) note.textContent+=' Directions for unpinned sessions are in the list.';
+    canvas.hidden=!groups.size;
+    if(!groups.size)return;
+    try{
+      const L = await import('leaflet');
+      if(!instance){
+        instance=L.map(canvas,{scrollWheelZoom:false});
+        const tiles=L.tileLayer(modal.dataset.tiles!,{maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'});
+        tiles.on('tileerror',()=>{note.textContent='Some map tiles could not load. Use the workout list or the F3 Nation map.'});
+        tiles.addTo(instance);markers=L.layerGroup().addTo(instance);
+      }
+      markers.clearLayers();instance.invalidateSize();
+      const bounds=L.latLngBounds([]);
+      for(const items of groups.values()){
+        const first=items[0],pos=L.latLng(first.latitude!,first.longitude!);
+        const label=[...new Set(items.map(s=>s.name))].join(', ');
+        const pin=L.marker(pos,{icon:L.divIcon({className:'place-pin',iconSize:[20,20]}),title:label,alt:label});
+        const popup=document.createElement('div');
+        const place=document.createElement('b');place.textContent=first.location||first.address;popup.append(place);
+        for(const s of items){
+          const p=document.createElement('p');
+          p.append(link(s.name,'/workouts/'+s.slug+'/'),document.createElement('br'),s.day+' · '+formatTime(s.start)+' · '+s.type);
+          popup.append(p);
+        }
+        if(first.mapUrl)popup.append(link('Directions ↗',first.mapUrl));
+        pin.bindPopup(popup,{maxHeight:205}).addTo(markers);bounds.extend(pos);
+      }
+      instance.fitBounds(bounds,{padding:[28,28],maxZoom:16});
+    }catch{note.textContent='The map could not load. Use the list for directions.';canvas.hidden=true}
+  };
+</script>
+<style is:global>
+#places{width:min(94vw,900px);max-width:94vw;max-height:94dvh;border:none;border-radius:12px;padding:clamp(14px,3vw,27px);color:var(--ink);background:var(--paper)}
+#places::backdrop{background:#061017ab}
+#places .map-h{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#places h2{font-size:clamp(20px,3.4vw,30px)}
+#places #close-map{font-size:1rem;font-weight:bold;min-height:44px}
+#places p{line-height:1.4}
+#places #map-note,#places .map-fallback{font-size:.92rem;margin:.6rem 0}
+#places .map-fallback a{font-weight:650;color:var(--mark)}
+#midlands-map{height:min(56dvh,510px);border-radius:6px;isolation:isolate}
+#midlands-map .place-pin{background:var(--mark);border:3px solid white;border-radius:100%;box-shadow:0 1px 5px #0008}
+#midlands-map .leaflet-popup-content{font-size:14px}
+#midlands-map .leaflet-popup-content a{color:#9e1327;font-weight:bold}
+#midlands-map .leaflet-popup-content p{margin:.6rem 0}
+#midlands-map .leaflet-control-attribution{font-size:11px;line-height:1.25}
+</style>

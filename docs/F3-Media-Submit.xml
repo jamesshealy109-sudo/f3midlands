@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:apps="http://schemas.google.com/apps/2006">
+  <title>Mail Filters</title>
+  <entry>
+    <category term="filter"/>
+    <title>Mail Filter</title>
+    <content/>
+    <apps:property name="to" value="f3lexington@gmail.com"/>
+    <apps:property name="subject" value="&quot;F3 Media&quot; &quot;AO&quot;"/>
+    <apps:property name="label" value="Media Submit"/>
+  </entry>
+</feed>

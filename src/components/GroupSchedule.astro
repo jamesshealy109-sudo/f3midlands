@@ -1,0 +1,32 @@
+---
+import { formatTime, midlandsClock, scheduleGroups, type Session } from '../lib/finder';
+
+interface Props { sessions: Session[] }
+const today = midlandsClock().date;
+const rows = scheduleGroups(Astro.props.sessions, today);
+const date = new Intl.DateTimeFormat('en-US', {month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC'});
+---
+{rows.length ? (
+  <ul class="group-schedule">
+    {rows.map(({meeting, days}) => (
+      <li>
+        <div>
+          <strong>{days.join(' & ')}</strong>
+          <span>{formatTime(meeting.start)}{meeting.end !== null && ' – ' + formatTime(meeting.end)}</span>
+          {meeting.firstDate !== null && meeting.firstDate > today && <small>From {date.format(meeting.firstDate)}</small>}
+          {meeting.lastDate !== null && <small>Through {date.format(meeting.lastDate)}</small>}
+        </div>
+        <div>
+          <strong>{[meeting.type, meeting.location].filter(Boolean).join(' at ')}</strong>
+          <span>{meeting.address}</span>
+          {meeting.mapUrl && (
+            <a class="group-link" href={meeting.mapUrl} target="_blank" rel="noopener noreferrer"
+              aria-label={'Get directions for ' + meeting.name + ' on ' + days.join(' and ') + ' at ' + formatTime(meeting.start)}>
+              Get directions <span aria-hidden="true">↗</span>
+            </a>
+          )}
+        </div>
+      </li>
+    ))}
+  </ul>
+) : <p>Check with a local member for the next workout.</p>}

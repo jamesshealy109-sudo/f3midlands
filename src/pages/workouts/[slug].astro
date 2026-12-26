@@ -1,163 +1,158 @@
 ---
 import SeoLayout from '../../layouts/SeoLayout.astro';
+import MediaSubmit from '../../components/MediaSubmit.astro';
+import GroupSchedule from '../../components/GroupSchedule.astro';
 import rawAos from '../../data/aos.json';
 import { getAoMedia } from '../../data/ao-media';
+import { weeklySessions } from '../../lib/finder';
 import {
-  aoImageUrl,
-  aoOfficialLinks,
-  aoSlug,
-  regionName,
-  regionSlug,
-  SITE_URL,
-  stateFromAo,
-  visibleListings,
-  zipFromAo,
-  type AoListing,
+  aoImageUrl, aoOfficialLinks, aoSlug, regionName, regionSlug, SITE_URL,
+  stateFromAo, visibleListings, type AoListing,
 } from '../../lib/seo';
+import '../../styles/group.css';
 
 export function getStaticPaths() {
-  return visibleListings(rawAos as unknown as AoListing[]).map((ao) => ({
-    params: { slug: aoSlug(ao) },
-    props: { ao },
+  return visibleListings(rawAos as unknown as AoListing[]).map(ao => ({
+    params: {slug: aoSlug(ao)}, props: {ao},
   }));
 }
 
 interface Props { ao: AoListing }
-const { ao } = Astro.props;
-const state = stateFromAo(ao);
+const {ao} = Astro.props;
+const slug = aoSlug(ao);
+const sessions = weeklySessions(ao, slug);
 const displayRegion = regionName(ao.region);
-const canonicalPath = `/workouts/${aoSlug(ao)}/`;
-const title = `${ao.name}: Free Men's Workout in ${ao.city}, ${state} | F3`;
-const description = `Join ${ao.name}, a free ${ao.type.toLowerCase()} workout for men in ${ao.city}, ${state}. Meets ${ao.days} from ${ao.time} at ${ao.location || ao.address}.`;
-const mapUrl = ao.mapUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(ao.address)}`;
+const regionPath = '/regions/' + regionSlug(ao.region) + '/';
+const canonicalPath = '/workouts/' + slug + '/';
+const canonical = SITE_URL + canonicalPath;
+const state = stateFromAo(ao);
+const cities = [...new Set(sessions.map(s => s.city).filter(Boolean))];
+const town = cities.join(' & ') || ao.city || displayRegion.replace(/,\s*SC$/, '');
+const area = [town, state].filter(Boolean).join(', ');
+const title = ao.name + ' | Free Men’s Workouts in ' + area + ' | F3 Midlands';
+const description = 'Join ' + ao.name + ' for free outdoor workouts for men in ' + area +
+  '. Find the weekly schedule, meeting places, directions and tips for your first visit.';
 const officialImage = aoImageUrl(ao);
-const officialLinks = aoOfficialLinks(ao);
-const aoMedia = getAoMedia(ao.name);
-const pageImage = aoMedia?.hero.src || officialImage;
-const aoPhotoUrls = aoMedia
-  ? [aoMedia.hero, ...aoMedia.gallery].map((photo) => `${SITE_URL}${photo.src}`)
-  : [];
+const officialLinks = aoOfficialLinks(ao).filter(link => !/^https?:\/\/(?:www\.)?f3midlands\.com\/?$/i.test(link.url));
+const media = getAoMedia(ao.name);
+const pageImage = media?.hero.src || officialImage || undefined;
+const images = media ? [media.hero, ...media.gallery].map(photo => SITE_URL + photo.src) : officialImage ? [officialImage] : [];
+const places = [...new Map(sessions.map(s => [s.mapUrl || s.address || s.location, s])).values()];
+const notes = ao.notes && ao.notes !== 'Official active AO from F3 Nation.' ? ao.notes : '';
 const structuredData = [
-  {
+  ...places.map(place => ({
     '@context': 'https://schema.org',
     '@type': 'Place',
-    name: `${ao.name} — F3 Midlands`,
-    description,
-    url: `${SITE_URL}${canonicalPath}`,
-    ...(aoPhotoUrls.length ? { image: aoPhotoUrls } : officialImage ? { image: officialImage } : {}),
-    ...(officialLinks.length ? { sameAs: officialLinks.map((link) => link.url) } : {}),
+    name: [ao.name, place.location].filter(Boolean).join(' · '),
+    description, url: canonical,
+    ...(images.length ? {image: images} : {}),
+    ...(officialLinks.length ? {sameAs: officialLinks.map(link => link.url)} : {}),
     address: {
       '@type': 'PostalAddress',
-      streetAddress: ao.streetAddress || ao.address,
-      addressLocality: ao.city,
+      streetAddress: place.address.split(',')[0],
+      addressLocality: place.city || undefined,
       addressRegion: state,
-      postalCode: zipFromAo(ao),
+      postalCode: place.zip || place.address.match(/\b\d{5}(?:-\d{4})?\b/)?.[0],
       addressCountry: 'US',
     },
-    ...(ao.latitude && ao.longitude ? {
-      geo: { '@type': 'GeoCoordinates', latitude: ao.latitude, longitude: ao.longitude },
+    ...(place.latitude != null && place.longitude != null ? {
+      geo: {'@type': 'GeoCoordinates', latitude: place.latitude, longitude: place.longitude},
     } : {}),
-  },
+  })),
   {
     '@context': 'https://schema.org',
     '@type': 'BreadcrumbList',
     itemListElement: [
-      { '@type': 'ListItem', position: 1, name: 'F3 Midlands', item: SITE_URL },
-      { '@type': 'ListItem', position: 2, name: displayRegion, item: `${SITE_URL}/regions/${regionSlug(ao.region)}/` },
-      { '@type': 'ListItem', position: 3, name: ao.name, item: `${SITE_URL}${canonicalPath}` },
+      {'@type': 'ListItem', position: 1, name: 'F3 Midlands', item: SITE_URL},
+      {'@type': 'ListItem', position: 2, name: displayRegion, item: SITE_URL + regionPath},
+      {'@type': 'ListItem', position: 3, name: ao.name, item: canonical},
     ],
   },
 ];
 ---
-<SeoLayout {title} {description} {canonicalPath} image={pageImage || undefined} {structuredData}>
-  <section
-    class:list={['seo-hero', 'workout-hero', aoMedia && 'has-local-photo']}
-    style={aoMedia ? `--workout-hero-image: url('${aoMedia.hero.src}')` : undefined}
-  >
-    <div class="seo-shell">
-      <nav class="breadcrumbs" aria-label="Breadcrumb">
-        <a href="/">F3 Midlands</a><span>/</span><a href={`/regions/${regionSlug(ao.region)}/`}>{displayRegion}</a><span>/</span><span>{ao.name}</span>
+<SeoLayout {title} {description} {canonicalPath} image={pageImage} {structuredData}>
+  <section class:list={['group-hero', media && 'group-photo']}>
+    {media && <img class="group-cover" src={media.hero.src} alt={media.hero.alt} fetchpriority="high" />}
+    <div class="shell">
+      <nav class="group-crumbs" aria-label="Breadcrumb">
+        <a href="/">F3 Midlands</a><span aria-hidden="true">/</span>
+        <a href={regionPath}>{displayRegion}</a><span aria-hidden="true">/</span>
+        <span aria-current="page">{ao.name}</span>
       </nav>
-      <div class="workout-hero-identity">
-        {officialImage && (
-          <div class="workout-logo-frame" data-ao-image-frame>
-            <img src={officialImage} alt={`${ao.name} logo`} decoding="async" data-ao-image />
-          </div>
-        )}
+      <div class="group-identity">
+        {officialImage && <img id="group-logo" src={officialImage} alt="" width="78" height="78" decoding="async" hidden />}
         <div>
-          <p class="eyebrow">{ao.type} • {ao.city}, {state}</p>
-          <h1>{ao.name}</h1>
+          <p class="eyebrow">{area} · {ao.type}</p>
+          <h1 class="display">{ao.name}</h1>
         </div>
       </div>
-      <p class="seo-lead">A free outdoor workout for men. No membership, no signup, and no prior fitness level required.</p>
+      <div class="group-tools" data-group={slug} data-name={ao.name} data-url={canonical}>
+        <button type="button" id="group-save" aria-pressed="false" hidden>
+          <svg width="17" height="18" viewBox="0 0 18 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <path d="M3 2h12v16l-6-4-6 4Z"/>
+          </svg>
+          <span>Save group</span>
+        </button>
+        <button type="button" id="group-share" hidden>
+          <svg width="17" height="18" viewBox="0 0 18 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <path d="M9 13V2m-5 5 5-5 5 5M3 10H2v8h14v-8h-1"/>
+          </svg>
+          Share group
+        </button>
+        <a href="#media">Share photos or video</a>
+      </div>
+      <div id="group-feedback" role="status"></div>
     </div>
   </section>
 
-  <section class="seo-section workout-detail-section">
-    <div class="seo-shell workout-detail-grid">
-      <article class="workout-schedule-card">
-        <p class="eyebrow">When and where</p>
-        <h2>Your next post at {ao.name}.</h2>
-        <dl class="workout-details">
-          <div><dt>Days</dt><dd>{ao.days}</dd></div>
-          <div><dt>Time</dt><dd>{ao.time}</dd></div>
-          <div><dt>Location</dt><dd>{ao.location || ao.address}</dd></div>
-          <div><dt>Address</dt><dd>{ao.address}</dd></div>
-          <div><dt>Workout</dt><dd>{ao.type}</dd></div>
-          <div><dt>Region</dt><dd><a href={`/regions/${regionSlug(ao.region)}/`}>{displayRegion}</a></dd></div>
-        </dl>
-        <div class="hero-actions">
-          <a class="button primary" href={mapUrl} target="_blank" rel="noreferrer">Get directions</a>
-          <a class="button ghost" href="/#contact">Talk to a local</a>
+  <div class="shell group-body">
+    <div class="group-main">
+      <section id="group-next" hidden aria-labelledby="next-time">
+        <p class="eyebrow">Next workout</p>
+        <h2 id="next-time"></h2>
+        <strong id="next-spot"></strong>
+        <p id="next-address"></p>
+        <p id="next-arrive"></p>
+        <div class="group-buttons">
+          <a id="next-map" class="btn primary" target="_blank" rel="noopener noreferrer">Get directions</a>
+          <a id="next-calendar" class="btn secondary" download>Add to calendar</a>
         </div>
-        {(officialLinks.length > 0 || ao.f3MapUrl) && (
-          <div class="workout-official-links" aria-label={`${ao.name} official links`}>
-            {officialLinks.map((link) => (
-              <a href={link.url} target="_blank" rel="noopener noreferrer">{link.label}</a>
-            ))}
-            {ao.f3MapUrl && (
-              <a href={ao.f3MapUrl} target="_blank" rel="noopener noreferrer">F3 Nation</a>
-            )}
-          </div>
-        )}
-      </article>
-
-      <aside class="first-post-card">
+      </section>
+      <section class="group-week" aria-labelledby="week-title">
+        <h2 id="week-title">Weekly schedule</h2>
+        <p>All times Eastern.{places.length > 1 && ' The meeting place changes by day.'}</p>
+        <GroupSchedule {sessions} />
+      </section>
+    </div>
+    <aside class="group-aside">
+      <section class="group-first">
         <p class="eyebrow">First time?</p>
         <h2>We were all the new guy once.</h2>
-        <ol>
-          <li><strong>Bring</strong><span>Water, gloves, and clothes you can move in.</span></li>
-          <li><strong>Arrive</strong><span>Come 10 minutes early and say you're new.</span></li>
-          <li><strong>Expect</strong><span>A challenge you can modify. Nobody finishes alone.</span></li>
-        </ol>
-      </aside>
-    </div>
-  </section>
-
-  <section class="seo-local-copy">
-    <div class="seo-shell seo-intro-grid">
-      <div><p class="eyebrow">More than a workout</p><h2>Start your morning with men from {ao.city}.</h2></div>
-      <div>
-        <p>{ao.name} is one of {displayRegion}'s free, peer-led outdoor workouts. The workout changes, but the promise does not: every man is welcome, every man is challenged, and no man is left behind.</p>
-        {ao.notes && <p>{ao.notes}</p>}
-        <a class="seo-text-link" href={`/regions/${regionSlug(ao.region)}/`}>See every workout in {displayRegion} <span aria-hidden="true">→</span></a>
-      </div>
-    </div>
-  </section>
-
-  {aoMedia && (
-    <section class="ao-photo-story" aria-labelledby="ao-photo-story-title">
-      <div class="seo-shell">
-        <div class="ao-story-intro">
-          <p class="eyebrow">Inside {ao.name}</p>
-          <h2 id="ao-photo-story-title">{aoMedia.heading}</h2>
-          <p>{aoMedia.description}</p>
+        <p>Show up 10 minutes early and tell the first guy you see you’re new. Bring water, gloves and comfortable shoes.</p>
+        <p>It’s free and open to all men. You can modify any exercise. No signup required.</p>
+        <a class="group-link" href={'/?ao=' + slug + '#contact'}>Talk to a local <span aria-hidden="true">→</span></a>
+      </section>
+      <section class="group-about">
+        <h2>About {ao.name}</h2>
+        {notes && <p>{notes}</p>}
+        <div class="group-links">
+          {officialLinks.map(link => <a class="group-link" href={link.url} target="_blank" rel="noopener noreferrer">{link.label} ↗</a>)}
+          {ao.f3MapUrl && <a class="group-link" href={places.length > 1 ? 'https://map.f3nation.com/' : ao.f3MapUrl} target="_blank" rel="noopener noreferrer">F3 Nation ↗</a>}
         </div>
-
-        <div class="ao-story-grid">
-          {aoMedia.gallery.map((photo) => (
-            <figure class="ao-story-photo">
-              <img src={photo.src} alt={photo.alt} loading="lazy" decoding="async" />
+        <a class="group-link" href={regionPath}>All workouts in {displayRegion} →</a>
+      </section>
+    </aside>
+  </div>
+  {media && (
+    <section class="group-gallery" aria-labelledby="gallery-heading">
+      <div class="shell">
+        <p class="eyebrow">Inside {ao.name}</p>
+        <h2 id="gallery-heading">{media.heading}</h2>
+        <p>{media.description}</p>
+        <div class="group-photos">
+          {media.gallery.map(photo => (
+            <figure>
+              <a href={photo.src}><img src={photo.src} alt={photo.alt} loading="lazy" decoding="async" /></a>
               <figcaption>{photo.caption}</figcaption>
             </figure>
           ))}
@@ -165,13 +160,10 @@ const structuredData = [
       </div>
     </section>
   )}
-
+  <MediaSubmit ao={ao} />
+  <script id="group-data" type="application/json" is:inline set:html={JSON.stringify(sessions).replaceAll('<', '\\u003c')}></script>
   <script>
-    document.querySelectorAll<HTMLImageElement>('[data-ao-image]').forEach((image) => {
-      image.addEventListener('error', () => {
-        const frame = image.closest<HTMLElement>('[data-ao-image-frame]');
-        if (frame) frame.hidden = true;
-      });
-    });
+    import { mountGroup } from '../../lib/finder-group';
+    mountGroup();
   </script>
 </SeoLayout>

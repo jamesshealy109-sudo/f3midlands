@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
 const repositoryRoot = path.resolve(scriptDirectory, '..');
 const outputPath = path.join(repositoryRoot, 'src', 'data', 'aos.json');
+const syncInfoPath = path.join(repositoryRoot, 'src', 'data', 'sync-info.json');
 const envPath = path.join(repositoryRoot, '.env');
 
 await loadLocalEnv(envPath);
@@ -21,30 +22,26 @@ const TARGET_ORG_NAMES = parseCsv(
   process.env.F3_TARGET_ORG_NAMES || 'Lexington,Columbia,Lake Murray,Camden,Saluda',
 );
 const MIN_AO_COUNT = parsePositiveInteger(process.env.F3_MIN_AO_COUNT, 5);
+const MIN_EVENT_COUNT = parsePositiveInteger(process.env.F3_MIN_EVENT_COUNT, 1);
 const DRY_RUN = /^true$/i.test(process.env.F3_SYNC_DRY_RUN || 'false');
 const FIXTURE_DIR = process.env.F3_API_FIXTURE_DIR
   ? path.resolve(repositoryRoot, process.env.F3_API_FIXTURE_DIR)
   : null;
 const DAY_ORDER = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const syncTimestamp = new Date().toISOString();
-
-if (!API_KEY && !FIXTURE_DIR) {
-  fail('F3_NATION_API_KEY is not set. No generated AO data was written.');
-}
+const localDay = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/New_York' }).format(new Date(syncTimestamp));
 
 try {
+  if (!API_KEY && !FIXTURE_DIR) {
+    throw new Error('F3_NATION_API_KEY is not set. No generated AO data was written.');
+  }
   const payloads = FIXTURE_DIR
     ? await loadFixturePayloads(FIXTURE_DIR)
     : await fetchAllSourcePayloads();
 
-  const regions = extractCollection(payloads.regions, 'orgs');
-  const areas = extractCollection(payloads.areas, 'orgs');
-  const sectors = extractCollection(payloads.sectors, 'orgs');
-  const aos = extractCollection(payloads.aos, 'orgs');
-  const events = extractCollection(payloads.events, 'events');
-  const markerRows = extractArrayPayload(payloads.markers);
+  const { organizations, aos, events, markerRows } = payloads;
 
-  const allOrgs = [...regions, ...areas, ...sectors, ...aos];
+  const allOrgs = [...organizations, ...aos];
   const orgById = new Map(allOrgs.map((org) => [Number(org.id), org]));
   const targetOrgs = resolveTargetOrganizations(allOrgs);
   const targetOrgIds = new Set(targetOrgs.map((org) => Number(org.id)));
@@ -80,7 +77,16 @@ try {
     orgById,
   });
 
-  if (directory.length < MIN_AO_COUNT) {
+  const missingRegions = targetOrgs.filter((org) => !directory.some((ao) => ao.regionId === Number(org.id)));
+  const publishedEvents = new Set(directory.flatMap((ao) => ao.schedule.map((entry) => entry.sourceEventId)));
+  // Fixtures intentionally contain empty regions. API builds require every configured region.
+  const problems = [];
+  if (!FIXTURE_DIR && missingRegions.length) problems.push(`No listings for ${missingRegions.map((org) => org.name).join(', ')}`);
+  if (directory.length < MIN_AO_COUNT) problems.push(`${directory.length} AO listings, expected at least ${MIN_AO_COUNT}`);
+  if (publishedEvents.size < MIN_EVENT_COUNT) problems.push(`${publishedEvents.size} events, expected at least ${MIN_EVENT_COUNT}`);
+  if (publishedEvents.size !== targetEvents.length) problems.push('Some event schedules could not be parsed');
+  if (!markers.size) problems.push('No map locations returned');
+  if (problems.length) {
     printDiagnostics({
       allOrgs,
       targetOrgs,
@@ -90,16 +96,18 @@ try {
       targetEvents,
       directory,
     });
-    throw new Error(
-      `F3 Nation produced ${directory.length} active AO listings for the configured organizations; ` +
-        `expected at least ${MIN_AO_COUNT}. The existing deployed site was not replaced.`,
-    );
+    throw new Error(`Incomplete F3 Nation data. ${problems.join('. ')}. No deployment generated.`);
   }
 
   if (DRY_RUN) {
     console.log(`Dry run complete: ${directory.length} API-backed AO listings validated.`);
   } else {
     await writeJsonAtomically(outputPath, directory);
+    await writeJsonAtomically(syncInfoPath, {
+      lastSync: FIXTURE_DIR ? null : syncTimestamp,
+      aoCount: directory.length,
+      eventCount: publishedEvents.size,
+    });
   }
 
   const counts = countBy(directory, (ao) => ao.region);
@@ -108,23 +116,71 @@ try {
   );
   console.log(`F3 Nation AO counts: ${Object.entries(counts).map(([name, count]) => `${name}=${count}`).join(', ')}`);
 } catch (error) {
-  fail(error instanceof Error ? error.message : String(error));
+  console.error(`F3 Nation sync failed: ${error instanceof Error ? error.message : String(error)}`);
+  process.exitCode = 1;
 }
 
 async function fetchAllSourcePayloads() {
-  const urls = {
-    regions: `${API_BASE_URL}/org?orgTypes=region&statuses=active`,
-    areas: `${API_BASE_URL}/org?orgTypes=area&statuses=active`,
-    sectors: `${API_BASE_URL}/org?orgTypes=sector&statuses=active`,
-    aos: `${API_BASE_URL}/org?orgTypes=ao&statuses=active`,
-    events: `${API_BASE_URL}/map/event/all?statuses=active&eventCategories=first_f`,
-    markers: `${API_BASE_URL}/map/location/events-and-locations`,
-  };
+  const organizations = await fetchPages('/org', 'orgs', {
+    orgTypes: ['region', 'area', 'sector', 'territory'], statuses: ['active'], activeAncestorsOnly: ['true'],
+  });
+  const targets = resolveTargetOrganizations(organizations);
+  const byId = new Map(organizations.map((org) => [Number(org.id), org]));
+  const targetById = new Map(targets.map((org) => [Number(org.id), org]));
+  const targetIds = new Set(targetById.keys());
+  const parentIds = organizations.filter((org) =>
+    targetIds.has(Number(org.id)) || findTargetAncestor(org, byId, targetIds, targetById),
+  ).map((org) => org.id);
+  const aos = await fetchPages('/org', 'orgs', {
+    orgTypes: ['ao'], statuses: ['active'], activeAncestorsOnly: ['true'], parentOrgIds: parentIds,
+  });
+  if (!aos.length) throw new Error('No active AOs returned for the selected organizations.');
+  const scope = targets.every((org) => org.orgType === 'region')
+    ? { regionIds: [...targetIds] }
+    : { aoIds: aos.map((ao) => ao.id) };
+  const [events, markers] = await Promise.all([
+    fetchPages('/map/event/all', 'events', { statuses: ['active'], eventCategories: ['first_f'], ...scope }),
+    fetchJson(`${API_BASE_URL}/map/location/events-and-locations`),
+  ]);
+  return { organizations, aos, events, markerRows: extractArrayPayload(markers) };
+}
 
-  const entries = await Promise.all(
-    Object.entries(urls).map(async ([key, url]) => [key, await fetchJson(url)]),
-  );
-  return Object.fromEntries(entries);
+// The F3 API returns only one small page when pagination is omitted. Even when
+// the last page is full, verify the declared total and unique IDs before using it.
+async function fetchPages(endpoint, key, filters) {
+  const url = new URL(API_BASE_URL + endpoint);
+  for (const [name, values] of Object.entries(filters)) {
+    for (const value of values) url.searchParams.append(name, value);
+  }
+  const totalKey = key === 'orgs' ? 'total' : 'totalCount';
+  const pageSize = 100;
+  url.searchParams.set('pageSize', String(pageSize));
+  let expected;
+  const rows = new Map();
+  for (let index = 0; ; index++) {
+    url.searchParams.set('pageIndex', String(index));
+    const payload = await fetchJson(url.toString());
+    const page = unwrapCandidates(payload).find((value) => Array.isArray(value?.[key]));
+    const total = page?.[totalKey];
+    const label = `${endpoint} page ${index}`;
+    if (!Number.isSafeInteger(total) || total < 0) throw new Error(`${label} missing valid ${totalKey} or ${key}.`);
+    expected ??= total;
+    if (total !== expected) throw new Error(`${label} total changed from ${expected} to ${total} during sync.`);
+    if (page[key].length !== Math.min(pageSize, total - rows.size)) {
+      throw new Error(`${label} incomplete or oversized. Received ${page[key].length} rows after ${rows.size} of ${total}.`);
+    }
+    for (const row of page[key]) {
+      const id = Number(row?.id);
+      if (!Number.isSafeInteger(id) || id < 1 || rows.has(id)) {
+        throw new Error(`${label} returned a duplicate or invalid ${key} ID (${id}).`);
+      }
+      rows.set(id, row);
+    }
+    if (rows.size === total) {
+      console.log(`F3 ${endpoint}: ${rows.size} ${key} across ${index + 1} page(s).`);
+      return [...rows.values()];
+    }
+  }
 }
 
 async function fetchJson(url) {
@@ -142,8 +198,7 @@ async function fetchJson(url) {
     });
 
     if (!response.ok) {
-      const body = (await response.text()).replace(/\s+/g, ' ').slice(0, 500);
-      throw new Error(`F3 API request failed: ${response.status} ${url}${body ? ` — ${body}` : ''}`);
+      throw new Error(`F3 API request failed: ${response.status} ${url}`);
     }
 
     return await response.json();
@@ -169,7 +224,13 @@ async function loadFixturePayloads(directory) {
     }),
   );
   console.log(`Using F3 API fixture directory: ${path.relative(repositoryRoot, directory)}`);
-  return Object.fromEntries(entries);
+  const fixtures = Object.fromEntries(entries);
+  return {
+    organizations: ['regions', 'areas', 'sectors'].flatMap((key) => extractCollection(fixtures[key], 'orgs')),
+    aos: extractCollection(fixtures.aos, 'orgs'),
+    events: extractCollection(fixtures.events, 'events'),
+    markerRows: extractArrayPayload(fixtures.markers),
+  };
 }
 
 function resolveTargetOrganizations(allOrgs) {
@@ -416,6 +477,8 @@ function buildSchedule(event, markers) {
     eventName: cleanText(event.name),
     description: stripHtml(event.description),
     day,
+    startDate: dateOnly(event.startDate),
+    endDate: dateOnly(event.endDate),
     time: formatTimeRange(startTime, endTime),
     startTime,
     endTime,
@@ -490,8 +553,18 @@ function getEventAoIds(event) {
   return unique(ids);
 }
 
+function dateOnly(value) {
+  if (!value) return null;
+  const date = String(value).slice(0, 10);
+  if (!/^\d{4}-\d\d-\d\d$/.test(date) || !Number.isFinite(Date.parse(date))) {
+    throw new Error('Unexpected F3 event date. Expected YYYY-MM-DD.');
+  }
+  return date;
+}
+
 function isActivePublicFirstFEvent(event) {
   if (!event || toBoolean(event.isActive, true) === false || toBoolean(event.isPrivate, false) === true) return false;
+  if (event.endDate && dateOnly(event.endDate) < localDay) return false;
   if (!event.dayOfWeek || !event.startTime || event.locationId == null) return false;
   const types = Array.isArray(event.eventTypes) ? event.eventTypes : [];
   return types.length === 0 || types.some((type) => isFirstFCategory(type?.eventCategory));
@@ -563,6 +636,7 @@ function copyOfficialEventFields(event) {
     parent: cleanText(event.parent),
     locationId: event.locationId == null ? null : Number(event.locationId),
     startDate: event.startDate || null,
+    endDate: event.endDate || null,
     dayOfWeek: cleanText(event.dayOfWeek),
     startTime: cleanText(event.startTime),
     endTime: cleanText(event.endTime),
@@ -738,6 +812,7 @@ function parsePositiveInteger(value, fallback) {
 }
 
 function finiteNumber(value) {
+  if (value == null || value === '') return null;
   const number = Number(value);
   return Number.isFinite(number) ? number : null;
 }
@@ -802,9 +877,4 @@ function toBoolean(value, fallback) {
     if (/^false$/i.test(value)) return false;
   }
   return fallback;
-}
-
-function fail(message) {
-  console.error(`F3 Nation sync failed: ${message}`);
-  process.exit(1);
 }

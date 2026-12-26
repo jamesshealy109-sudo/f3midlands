@@ -14,7 +14,7 @@ export interface AoMedia {
 const AO_MEDIA_BY_NAME: Record<string, AoMedia> = {
   detention: {
     hero: {
-      src: '/assets/aos/detention/detention-pax.jpg',
+      src: '/assets/midlands/detention.webp',
       alt: 'Detention AO PAX gathered after a morning workout',
       caption: 'The men of Detention after a morning post',
     },

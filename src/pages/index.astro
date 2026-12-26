@@ -1,623 +1,178 @@
 ---
-import '../styles/global.css';
-import '../styles/facelift.css';
-import aos from '../data/aos.json';
-import {
-  aoImageUrl,
-  aoOfficialLinks,
-  aoSlug,
-  regionSlug,
-  SITE_URL,
-  visibleListings,
-  type AoListing,
-} from '../lib/seo';
-const visibleAos = visibleListings(aos as unknown as AoListing[]);
-
-const regions = [...new Set(visibleAos.map((ao) => ao.region).filter(Boolean))];
-const defaultRegion = regions[0] || 'all';
-const types = [...new Set(visibleAos.map((ao) => ao.type).filter(Boolean))].sort();
-const totalAos = visibleAos.length;
-const regionLine = regions.join(' • ');
-const descriptionRegions = regions.join(', ');
-const pageTitle = "Free Men's Workouts in Columbia & Lexington, SC | F3 Midlands";
-const pageDescription = `Find free, peer-led outdoor workouts for men across ${descriptionRegions || 'Lexington, Columbia, Lake Murray, Camden, and Saluda'}. No fees, no signup, and all fitness levels welcome.`;
-const homeSchema = {
-  '@context': 'https://schema.org',
-  '@type': 'WebSite',
-  name: 'F3 Midlands',
-  alternateName: 'F3 Lexington and Midlands',
-  url: SITE_URL,
-  description: pageDescription,
-  publisher: {
-    '@type': 'Organization',
-    name: 'F3 Midlands',
-    url: SITE_URL,
-    logo: `${SITE_URL}/assets/f3-logo.png`,
-    sameAs: ['https://www.facebook.com/F3LexSC/', 'https://f3nation.com/'],
-  },
-};
+import SeoLayout from '../layouts/SeoLayout.astro';
+import WorkoutFinder from '../components/WorkoutFinder.astro';
+import MapView from '../components/MapView.astro';
+import data from '../data/aos.json';
+import { aoSlug, regionName, regionSlug, SITE_URL, visibleListings, type AoListing } from '../lib/seo';
+import { midlandsClock } from '../lib/finder';
+import '../styles/home.css';
+const aos=visibleListings(data as unknown as AoListing[]);
+const groups=aos.slice().sort((a,b)=>a.name.localeCompare(b.name));
+const regions=[...new Set(aos.map(a=>a.region))];
+const week=Math.floor((midlandsClock().date-4*86400000)/(7*86400000));
+const spotlight=groups.length?groups[week%groups.length]:null;
+const title="Free Men's Workouts in Columbia & Lexington, SC | F3 Midlands";
+const description="Find free outdoor workouts for men in Columbia, Lexington, Lake Murray, Camden and Saluda. Get directions, see when to arrive and meet your local F3 group.";
+const structuredData={'@context':'https://schema.org','@type':'WebSite',name:'F3 Midlands',url:SITE_URL,description,publisher:{'@type':'Organization',name:'F3 Midlands',url:SITE_URL,logo:SITE_URL+'/assets/midlands/f3.webp'}};
+const photos=[
+  ['march','The opening procession on the track','2025'],
+  ['gathering','The gathering before sunrise','2026'],
+  ['field','Teams gathering at the field','2026'],
+  ['carry','A kettlebell carry on the course','2026'],
+  ['sunrise','On the field at sunrise','2026'],
+  ['flags','Shovel flags along the course','2026'],
+  ['huddle','The morning huddle','2026'],
+  ['crew','Friends between events','2026']
+];
 ---
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content={pageDescription} />
-    <title>{pageTitle}</title>
-    <link rel="canonical" href={`${SITE_URL}/`} />
-    <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="F3 Midlands" />
-    <meta property="og:title" content={pageTitle} />
-    <meta property="og:description" content={pageDescription} />
-    <meta property="og:url" content={`${SITE_URL}/`} />
-    <meta property="og:image" content={`${SITE_URL}/assets/f3-lexington-community.jpg`} />
-    <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content={pageTitle} />
-    <meta name="twitter:description" content={pageDescription} />
-    <meta name="twitter:image" content={`${SITE_URL}/assets/f3-lexington-community.jpg`} />
-    <script is:inline type="application/ld+json" set:html={JSON.stringify(homeSchema)} />
-    <link
-  rel="icon"
-  type="image/png"
-  sizes="512x512"
-  href="/assets/f3-logo.png"
-/>
-  </head>
-  <body data-default-region={defaultRegion}>
-    <header class="site-header">
-      <a class="brand" href="#top" aria-label="F3 Midlands home">
-        <img class="header-f3-logo" src="/assets/f3-logo.png" alt="F3" />
-        <span>F3 Midlands</span>
-      </a>
-      <nav aria-label="Primary navigation">
-        <a href="#new">I'm New</a>
-<a href="#today">Today</a>
-<a href="#find">Find an AO</a>
-<a href="#contact">Talk to a Local</a>
-        <a class="nav-social" href="https://www.facebook.com/F3LexSC/" target="_blank" rel="noopener noreferrer">F3 Lexington <span aria-hidden="true">↗</span></a>
-      </nav>
-    </header>
-
-    <main id="top">
-      <section class="hero">
-        <div class="hero-bg" aria-hidden="true"></div>
-        <div class="hero-content">
-          <div class="hero-mark" aria-hidden="true"><img src="/assets/f3-logo.png" alt="" /></div>
-          <p class="eyebrow">F3 Midlands • {regionLine || 'Lexington • Columbia • Lake Murray • Camden • Saluda'}</p>
-          <h1>The Midlands gets stronger before sunrise.</h1>
-          <p class="lead">Every week, men across our towns lace up, show up, and push one another forward. Your first workout is free. So is every one after that.</p>
-          <div class="hero-actions">
-            <a class="button primary" href="#new">Start Here</a>
-	   <a class="button ghost" href="#today">Today’s Workouts</a>
-          </div>
-          <div class="stats" aria-label="F3 Midlands quick stats">
-            <div><strong>{totalAos}</strong><span>Places to post</span></div>
-            <div><strong>{regions.length}</strong><span>Local regions</span></div>
-            <div><strong>$0</strong><span>Cost</span></div>
-            <div><strong>365</strong><span>Rain or shine</span></div>
-          </div>
-        </div>
-      </section>
-
-<section id="new" class="section new-section">
-  <div class="new-card start-layout">
-
-    <div class="start-copy">
-
-      <p class="eyebrow">Start Here</p>
-
-      <h2>You don't need to be in shape. You just need to show up.</h2>
-
-      <p>
-        Every man out there remembers his first morning in the gloom. Come as
-        you are, arrive 10 minutes early, and tell the first guy you see that
-        you're new. We'll take it from there.
-      </p>
-
-      <div class="new-grid">
-
-        <div>
-          <strong>Bring</strong>
-          <span>Water, gloves, shoes, and a good attitude.</span>
-        </div>
-
-        <div>
-          <strong>Arrive</strong>
-          <span>Show up 10 minutes early and introduce yourself.</span>
-        </div>
-
-        <div>
-          <strong>Expect</strong>
-          <span>Rain or shine. Nobody gets left behind.</span>
-        </div>
-
-      </div>
-
-      <a class="button primary" href="#today">
-        Find Today's Workout
-      </a>
-
+<SeoLayout {title} {description} canonicalPath="/" image="/assets/midlands/circle.webp" {structuredData}>
+  <section class="landing">
+    <img class="scene" src="/assets/midlands/circle.webp" srcset="/assets/midlands/circle-sm.webp 680w, /assets/midlands/circle.webp 1440w" sizes="(max-width: 620px) 100vw, 65vw" fetchpriority="high" alt="Men gathering at dawn for the 2026 F3 Olympics in the Midlands"/>
+    <div class="shell">
+      <p class="eyebrow">South Carolina · The Midlands</p>
+      <h1 class="display">Stronger<br/>before sunrise.</h1>
+      <p class="pitch">Free outdoor workouts for men.<br/>All fitness levels. No signup.</p>
+      <a class="first" href="#new">What to expect your first time ↓</a>
     </div>
-
-    <div class="start-video">
-
-      <iframe
-        src="https://player.vimeo.com/video/143444379?title=0&byline=0&portrait=0"
-        allowfullscreen
-      ></iframe>
-
-    </div>
-
+  </section>
+  <div class="shell find-wrap">
+    <nav id="saved" aria-label="Your saved groups" hidden><strong>Saved groups</strong></nav>
+    <WorkoutFinder aos={aos}><MapView slot="actions"/></WorkoutFinder>
+    <section id="regions" aria-label="Workouts by region">
+      <b>Browse regions</b>
+      {regions.map(region=><a href={'/regions/'+regionSlug(region)+'/'}>{regionName(region).replace(/, SC$/,'')} ↗</a>)}
+    </section>
   </div>
-</section>
-
-<section class="section community-section" aria-labelledby="community-title">
-  <div class="community-shell">
-    <figure class="community-photo">
-      <img src="/assets/f3-lexington-community.jpg" alt="A large F3 Lexington community gathering" />
-      <figcaption>F3 Lexington • Established 12.19.2014</figcaption>
-    </figure>
-
-    <div class="community-copy">
-      <p class="eyebrow">More than a workout</p>
-      <h2 id="community-title">These are the men who will know your name.</h2>
-      <p>We meet in dark parking lots and finish as the sun comes up. We sweat together, laugh together, and keep showing up for one another long after the workout ends.</p>
-      <div class="three-f" aria-label="The three Fs">
-        <span><b>01</b> Fitness</span>
-        <span><b>02</b> Fellowship</span>
-        <span><b>03</b> Faith</span>
+  <section id="new" class="night band">
+    <div class="shell two">
+      <div>
+        <p class="eyebrow">Your first morning</p>
+        <h2>You don’t need to be in shape to start.</h2>
+        <p>Pick a workout and get there ten minutes early. Look for the flag planted on a shovel and tell the first guy you see you’re new.</p>
+        <p>Bring water, work gloves and shoes you can move in. Go at your pace and ask for a modification whenever you need one.</p>
+        <a class="btn" href="#contact">Introduce yourself →</a>
+        <a class="watch" target="_blank" rel="noopener" href="https://player.vimeo.com/video/143444379">Watch the F3 introduction ↗</a>
       </div>
-      <p class="community-note"><strong>New guy promise:</strong> You will not be left behind, and you will not finish alone.</p>
-      <a class="button facebook-button" href="https://www.facebook.com/F3LexSC/" target="_blank" rel="noopener noreferrer">Follow F3 Lexington <span aria-hidden="true">↗</span></a>
+      <figure>
+        <img loading="lazy" width="680" height="510" src="/assets/midlands/friends-sm.webp" alt="Three friends sharing a laugh at the F3 Olympics"/>
+        <figcaption>F3 Olympics · 2026</figcaption>
+      </figure>
     </div>
-  </div>
-</section>
-
-<section id="today" class="section today-section today-compact-section" aria-labelledby="today-title">
-  <div class="section-heading wide today-compact-heading">
-    <p class="eyebrow" id="today-eyebrow">Today</p>
-    <h2 id="today-title">Where are you posting today?</h2>
-    <p id="today-subtitle">Choose a region to see the next listed workouts.</p>
-  </div>
-
-  <div class="today-shell">
-    <div class="today-toolbar">
-      <div class="today-summary">
-        <strong id="todaySummaryLabel">Today’s workouts</strong>
-        <span id="todaySummaryText">Pick a region below.</span>
+  </section>
+  <section class="shell band" id="community">
+    <div class="two story">
+      <div>
+        <p class="eyebrow">Fitness · Fellowship · Faith</p>
+        <h2>These are the men who will know your name.</h2>
+        <p>We take turns leading the workout. Some days we run, some days we carry weight, and some days we do both. We finish in a circle to check in on each other.</p>
+        <p>For us, faith starts with believing in something bigger than yourself. You don’t have to share anyone’s religious beliefs to show up.</p>
       </div>
-
-      <div class="today-region-chips" aria-label="Filter today workouts by region">
-        {regions.map((region) => (
-          <button
-            class="today-chip"
-            type="button"
-            data-today-region={region}
-          >
-            {region}
-          </button>
-        ))}
+      {spotlight && <aside class="feature">
+        <p class="eyebrow">AO of the week</p>
+        <h3>{spotlight.name}</h3>
+        <p>{regionName(spotlight.region)} · {spotlight.type}</p>
+        <p>{spotlight.days}</p>
+        <a href={'/workouts/'+aoSlug(spotlight)+'/'}>See meeting points and times →</a>
+      </aside>}
+    </div>
+    <div class="gallery-title"><h3>Scenes from the F3 Olympics</h3><span>2025 &amp; 2026</span></div>
+    <div class="gallery">
+      {photos.slice(0,4).map(([key,alt,year])=><a href={'/assets/midlands/'+key+'.webp'} data-caption={alt+' · F3 Olympics '+year}><img loading="lazy" width="680" height="510" src={'/assets/midlands/'+key+'-sm.webp'} alt={alt+' at the '+year+' F3 Olympics'}/></a>)}
+    </div>
+    <details class="more-photos">
+      <summary>More event photos</summary>
+      <div class="gallery">
+        {photos.slice(4).map(([key,alt,year])=><a href={'/assets/midlands/'+key+'.webp'} data-caption={alt+' · F3 Olympics '+year}><img loading="lazy" width="680" height="510" src={'/assets/midlands/'+key+'-sm.webp'} alt={alt+' at the '+year+' F3 Olympics'}/></a>)}
+      </div>
+    </details>
+    <dialog id="photo" aria-labelledby="photo-label">
+      <div><span id="photo-label"></span><button type="button" id="photo-close">Close ×</button></div>
+      <img alt="" id="large-photo" />
+    </dialog>
+    <div class="contribute">
+      <div><h3>Have photos or video to share?</h3><p>Choose your group to email the team. We review every submission before it goes on the site.</p></div>
+      <form id="pick-group">
+        <select aria-label="Choose your group for media" required>
+          <option value="">Choose an AO</option>
+          {groups.map(ao=><option value={aoSlug(ao)}>{ao.name} · {regionName(ao.region)}</option>)}
+        </select>
+        <button type="submit" class="btn primary">Share media →</button>
+      </form>
+    </div>
+  </section>
+  <section id="faq" class="questions band">
+    <div class="shell two">
+      <div><p class="eyebrow">Good to know</p><h2>Before you set the alarm.</h2></div>
+      <div>
+        <details><summary>Is it really free?</summary><p>Yes. No dues, registration or required purchases. Workouts are open to all men.</p></details>
+        <details><summary>What’s an AO?</summary><p>AO stands for Area of Operations. It’s the name a local group uses for its workout site. Check the day you plan to visit because some groups meet in different places.</p></details>
+        <details><summary>Which workout should I try?</summary><p>Bootcamp mixes cardio and strength. Run groups cover miles together. A ruck is a walk with a weighted pack. Ask the group about pace and equipment before heading out.</p></details>
+        <details><summary>What if it rains?</summary><p>We meet outdoors, rain or shine. Check with the local group about severe weather, holidays or a change of meeting point.</p></details>
+        <details><summary>How do I find my local group?</summary><p>Search the <a href="#find">workout finder</a> by town or ZIP, or <a href="#contact">ask a local</a> about a time and place that work for you.</p></details>
       </div>
     </div>
-
-    <div class="today-grid today-compact-grid" id="todayGrid" hidden>
-      {visibleAos.map((ao) => (
-        <article
-          class="today-card today-compact-card"
-          data-region={ao.region}
-          data-schedule={JSON.stringify(ao.schedule || [])}
-          data-fallback-days={(ao.days || '').toLowerCase()}
-          data-fallback-time={ao.time}
-          data-fallback-map={ao.mapUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(ao.address)}`}
-          data-fallback-address={ao.address}
-          hidden
-        >
-          <div class="today-compact-main">
-            <div>
-              <span>{ao.type}</span>
-              <h3><a class="ao-name-link" href={`/workouts/${aoSlug(ao)}/`}>{ao.name}</a></h3>
-              <p class="today-card-meta">{ao.region} • {ao.city} • {ao.time}</p>
-            </div>
-
-            <div class="today-card-actions">
-              <a class="ao-detail-link" href={`/workouts/${aoSlug(ao)}/`} aria-label={`View ${ao.name} workout page`}>View AO page</a>
-              <a
-                class="map-link today-compact-link"
-                href={ao.mapUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(ao.address)}`}
-                target="_blank"
-                rel="noreferrer"
-              >
-                Directions
-              </a>
-            </div>
-          </div>
-        </article>
-      ))}
+  </section>
+  <section id="contact" class="night band">
+    <div class="shell two">
+      <div>
+        <p class="eyebrow">Talk to a local</p>
+        <h2>Want someone to meet you there?</h2>
+        <p>Tell us what town you’re in and which mornings work. If you’ve already picked a group, let us know when you plan to come.</p>
+        <a href="mailto:f3lexington@gmail.com">Email the Midlands team ↗</a>
+      </div>
+      <form id="contactForm" action="https://formsubmit.co/f3lexington@gmail.com" method="POST">
+        <input type="hidden" name="_subject" value="F3 Midlands first visit" />
+        <input type="hidden" name="_next" value="https://f3midlands.com/?contact=thanks#contact"/>
+        <div class="contact-row">
+          <label>Name<input name="name" required autocomplete="name" maxlength="80" /></label>
+          <label>Email<input name="email" type="email" required autocomplete="email" maxlength="200"/></label>
+        </div>
+        <label>Group<select id="contact-group" name="group"><option>Help me choose</option>
+          {groups.map(ao=><option data-slug={aoSlug(ao)}>{ao.name} · {regionName(ao.region)}</option>)}
+        </select></label>
+        <label>Message<textarea name="message" required rows="3" maxlength="1200" placeholder="Town, mornings or questions"></textarea></label>
+        <button class="btn" type="submit">Send message →</button>
+        <p id="sent" hidden role="status">Thanks for reaching out. Check your email for a reply from the team.</p>
+      </form>
     </div>
-
-    <p class="today-empty" id="todayEmpty">Pick a region to see workouts.</p>
-  </div>
-</section>
-
-      <section id="find" class="section finder finder-app" aria-labelledby="find-title">
-        <div class="section-heading wide finder-heading">
-          <p class="eyebrow">AO Finder</p>
-          <h2 id="find-title">There's a shovel flag waiting for you.</h2>
-          <p>Pick your part of the Midlands, choose the kind of workout you want, and meet the men who post there.</p>
-          <nav class="region-seo-links" aria-label="Explore workouts by region">
-            {regions.map((region) => <a href={`/regions/${regionSlug(region)}/`}>Workouts in {region}</a>)}
-          </nav>
-        </div>
-
-        <div class="finder-shell">
-          <div class="finder-toolbar" role="search">
-            <label class="finder-search">
-              <span class="sr-only">Search AOs</span>
-              <input id="search" type="search" placeholder="Search AO, city, address, day, workout type..." />
-            </label>
-
-            <select id="typeFilter" aria-label="Filter by workout type">
-              <option value="all">All workout types</option>
-              {types.map((type) => <option value={type}>{type}</option>)}
-            </select>
-          </div>
-
-          <div class="finder-region-chips" aria-label="Filter by region">
-            <button class="region-chip" type="button" data-region-filter="all">All</button>
-            {regions.map((region) => (
-              <button class:list={["region-chip", region === defaultRegion && "is-active"]} type="button" data-region-filter={region}>{region}</button>
-            ))}
-          </div>
-
-          <div class="finder-summary">
-            <strong><span id="visibleCount">{visibleAos.filter((ao) => ao.region === defaultRegion).length}</span> AO listings</strong>
-            <span id="finderSummaryText">in {defaultRegion}</span>
-          </div>
-        </div>
-
-        <div class="ao-grid compact-ao-grid" id="aoGrid">
-         {visibleAos.map((ao) => (
-            <article
-              class="ao-card compact-ao-card"
-              data-region={ao.region}
-              data-type={ao.type}
-              data-search={`${ao.name} ${ao.region} ${ao.city} ${ao.type} ${ao.days} ${ao.time} ${ao.address} ${ao.notes} ${ao.website || ''} ${ao.email || ''} ${ao.twitter || ''} ${ao.facebook || ''} ${ao.instagram || ''} ${ao.scheduleSummary || ''}`.toLowerCase()}
-              id={ao.id}
-              hidden={ao.region !== defaultRegion}
-            >
-              <div class="compact-card-main">
-                <div class="ao-card-identity">
-                  {aoImageUrl(ao) && (
-                    <div class="ao-card-image-frame" data-ao-image-frame>
-                      <img
-                        class="ao-card-image"
-                        src={aoImageUrl(ao)}
-                        alt={`${ao.name} logo`}
-                        loading="lazy"
-                        decoding="async"
-                        data-ao-image
-                      />
-                    </div>
-                  )}
-                  <div>
-                    <div class="card-top compact-card-top">
-                      <span class="type-pill">{ao.type}</span>
-                      <span>{ao.region}</span>
-                    </div>
-                    <h3><a class="ao-name-link" href={`/workouts/${aoSlug(ao)}/`}>{ao.name}</a></h3>
-                  </div>
-                </div>
-
-                <div class="compact-card-links">
-                  <a class="ao-detail-link" href={`/workouts/${aoSlug(ao)}/`} aria-label={`View ${ao.name} workout page`}>View AO page</a>
-                  <a
-                    class="map-link compact-map-link"
-                    href={ao.mapUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    Directions
-                  </a>
-                </div>
-              </div>
-
-              <div class="compact-card-details">
-                <div>
-                  <dt>When</dt>
-                  <dd>{ao.days}<br />{ao.time}</dd>
-                </div>
-                <div>
-                  <dt>Where</dt>
-                  <dd>{ao.location || ao.address}</dd>
-                </div>
-              </div>
-
-              <p>{ao.notes}</p>
-              {(aoOfficialLinks(ao).length > 0 || ao.f3MapUrl) && (
-                <div class="ao-official-links" aria-label={`${ao.name} official links`}>
-                  {aoOfficialLinks(ao).map((link) => (
-                    <a href={link.url} target="_blank" rel="noopener noreferrer">{link.label}</a>
-                  ))}
-                  {ao.f3MapUrl && (
-                    <a href={ao.f3MapUrl} target="_blank" rel="noopener noreferrer">F3 Nation</a>
-                  )}
-                </div>
-              )}
-              {(ao.email || ao.phone) && (
-                <p class="ao-contact">
-                  {ao.email && <a href={`mailto:${ao.email}`}>{ao.email}</a>}
-                  {ao.email && ao.phone && <span> • </span>}
-                  {ao.phone && <a href={`tel:${ao.phone}`}>{ao.phone}</a>}
-                </p>
-              )}
-            </article>
-          ))}
-        </div>
-
-        <p class="finder-empty" id="finderEmpty" hidden>No AOs match those filters.</p>
-      </section>
-      <section id="faq" class="section faq-section" aria-labelledby="faq-title">
-        <div class="section-heading wide">
-          <p class="eyebrow">Your first workout</p>
-          <h2 id="faq-title">Questions every new guy asks.</h2>
-        </div>
-        <div class="faq-grid">
-          <article><h3>Is F3 really free?</h3><p>Yes. Every F3 workout is free. There are no memberships, contracts, or required purchases.</p></article>
-          <article><h3>Do I need to be in shape?</h3><p>No. Start where you are and modify any movement you need to. The group will challenge you without leaving you behind.</p></article>
-          <article><h3>Who can participate?</h3><p>F3 workouts are open to all men, regardless of age, background, or current fitness level.</p></article>
-          <article><h3>What is an AO?</h3><p>AO means Area of Operations—the local park, school, track, or parking lot where an F3 group meets.</p></article>
-          <article><h3>What should I bring?</h3><p>Bring water, work gloves, comfortable shoes, and clothes you can move in. Arrive about 10 minutes early.</p></article>
-          <article><h3>What happens if it rains?</h3><p>We still post. F3 meets outdoors, rain or shine, throughout the year.</p></article>
-        </div>
-      </section>
-
-      <section id="contact" class="section contact-section" aria-labelledby="contact-title">
-        <div class="contact-grid help-grid">
-          <div>
-            <p class="eyebrow">Talk to a Local</p>
-            <h2 id="contact-title">A real person will help you pick your first workout.</h2>
-            <p>Tell us roughly where you live and what mornings work. A local PAX—not a bot or a mailing list—will point you toward a nearby group and make sure someone is looking for you when you arrive.</p>
-
-            <div class="hero-actions help-actions">
-              <a class="button primary" href="#contactForm">Send us a message</a>
-              <a class="button ghost" href="https://map.f3nation.com/?lat=33.990100&lng=-81.252600&zoom=10" target="_blank" rel="noreferrer">Open official map</a>
-            </div>
-          </div>
-
-          <form
-            id="contactForm"
-            class="contact-form"
-            action="https://formsubmit.co/f3lexington@gmail.com"
-            method="POST"
-          >
-            <input type="hidden" name="_subject" value="New F3 Midlands contact form submission" />
-            <input type="hidden" name="_captcha" value="false" />
-            <input type="hidden" name="_template" value="table" />
-            <input type="hidden" name="_next" value="https://f3midlands.com/#contact" />
-
-            <label>Name<input name="name" required /></label>
-            <label>Email<input type="email" name="email" required /></label>
-            <label>Message<textarea name="message" rows="4" required placeholder="Tell us where you live and what day you want to try." ></textarea></label>
-            <button class="button primary" type="submit">Send message</button>
-          </form>
-        </div>
-      </section>
-    </main>
-
-    <footer>
-      <div class="footer-brand">
-        <img src="/assets/f3-logo.png" alt="F3" />
-        <span>F3 Midlands</span>
-      </div>
-
-      <div class="footer-links">
-        <a
-          class="social-link"
-          href="https://www.facebook.com/F3LexSC/"
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label="Follow us on Facebook"
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path fill="currentColor" d="M13.5 22v-8h2.7l.4-3h-3.1V9.1c0-.9.3-1.6 1.6-1.6H17V4.8c-.4-.1-1.3-.2-2.5-.2-2.5 0-4.2 1.5-4.2 4.4V11H7.5v3h2.8v8h3.2z"/>
-          </svg>
-        </a>
-
-        <a
-          class="social-link strataworks-link"
-          href="https://strataworks.tech"
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label="Site by StrataWorks"
-          title="Site by StrataWorks"
-        >
-          <img src="/assets/strataworks-logo.png" alt="StrataWorks" />
-        </a>
-
-        <a class="footer-signature" href="https://strataworks.tech" target="_blank" rel="noopener noreferrer">
-          Site by StrataWorks
-        </a>
-
-        <a href="#top">Back to top</a>
-      </div>
-    </footer>
-
-    <script>
-      const search = document.querySelector<HTMLInputElement>('#search');
-      const typeFilter = document.querySelector<HTMLSelectElement>('#typeFilter');
-      const cards = [...document.querySelectorAll<HTMLElement>('.ao-card')];
-      const visibleCount = document.querySelector<HTMLElement>('#visibleCount');
-      const finderSummaryText = document.querySelector<HTMLElement>('#finderSummaryText');
-      const finderEmpty = document.querySelector<HTMLElement>('#finderEmpty');
-      const regionChips = [...document.querySelectorAll<HTMLElement>('[data-region-filter]')];
-
-      const defaultRegion = document.body.dataset.defaultRegion || 'all';
-      let activeRegion = defaultRegion;
-
-      function applyFilters() {
-        const q = search?.value.trim().toLowerCase() || '';
-        const type = typeFilter?.value || 'all';
-        let visible = 0;
-
-        cards.forEach((card) => {
-          const matchesText = !q || (card.dataset.search || '').includes(q);
-          const matchesRegion = activeRegion === 'all' || card.dataset.region === activeRegion;
-          const matchesType = type === 'all' || card.dataset.type === type;
-          const show = matchesText && matchesRegion && matchesType;
-
-          card.hidden = !show;
-          if (show) visible++;
-        });
-
-        if (visibleCount) visibleCount.textContent = String(visible);
-
-        if (finderSummaryText) {
-          const regionText = activeRegion === 'all' ? 'across all Midlands regions' : `in ${activeRegion}`;
-          const typeText = type === 'all' ? '' : ` • ${type}`;
-          finderSummaryText.textContent = `${regionText}${typeText}`;
-        }
-
-        if (finderEmpty) finderEmpty.hidden = visible !== 0;
+  </section>
+</SeoLayout>
+<script>
+  const byId=(s:string)=>document.getElementById(s)!;
+  const photos=byId('photo') as HTMLDialogElement;
+  for(const link of document.querySelectorAll<HTMLAnchorElement>('.gallery a')){
+    link.addEventListener('click',event=>{
+      if(event.ctrlKey||event.metaKey||event.shiftKey||!photos.showModal)return;
+      event.preventDefault();
+      const target=byId('large-photo') as HTMLImageElement;
+      target.src=link.href;target.alt=link.querySelector('img')!.alt;
+      byId('photo-label').textContent=link.dataset.caption||'F3 Olympics';
+      photos.showModal();
+    });
+  }
+  byId('photo-close').onclick=()=>photos.close();
+  const contact=byId('contact-group') as HTMLSelectElement;
+  const options=[...contact.options].filter(opt=>opt.dataset.slug);
+  const url=new URL(location.href),selected=options.find(opt=>opt.dataset.slug===url.searchParams.get('ao'));
+  if(selected)selected.selected=true;
+  byId('sent').hidden=url.searchParams.get('contact')!=='thanks';
+  byId('pick-group').addEventListener('submit',evt=>{
+    evt.preventDefault();
+    const slug=byId('pick-group').querySelector('select')!.value;
+    if(options.some(opt=>opt.dataset.slug===slug))location.assign('/workouts/'+slug+'/#media');
+  });
+  function loadSaved(){
+    const nav=byId('saved');
+    nav.querySelectorAll('a').forEach(a=>a.remove());
+    try{
+      const saved=JSON.parse(localStorage.getItem('midlands-saved')||'[]');
+      for(const opt of options){
+        if(!Array.isArray(saved)||!saved.includes(opt.dataset.slug))continue;
+        const a=document.createElement('a');
+        a.href='/workouts/'+opt.dataset.slug+'/';a.textContent=opt.text.split(' · ')[0];nav.append(a);
       }
-
-      regionChips.forEach((button) => {
-        button.addEventListener('click', () => {
-          activeRegion = button.dataset.regionFilter || 'all';
-
-          regionChips.forEach((chip) => chip.classList.toggle('is-active', chip === button));
-
-          applyFilters();
-        });
-      });
-
-      [search, typeFilter].forEach((el) => {
-        if (el) el.addEventListener('input', applyFilters);
-      });
-
-      applyFilters();
-
-      document.querySelectorAll<HTMLImageElement>('[data-ao-image]').forEach((image) => {
-        image.addEventListener('error', () => {
-          const frame = image.closest<HTMLElement>('[data-ao-image-frame]');
-          if (frame) frame.hidden = true;
-        });
-      });
-
-      const todayTitleEl = document.querySelector<HTMLElement>('#today-title');
-      const todayEyebrowEl = document.querySelector<HTMLElement>('#today-eyebrow');
-      const todaySubtitleEl = document.querySelector<HTMLElement>('#today-subtitle');
-      const todayGridEl = document.querySelector<HTMLElement>('#todayGrid');
-      const todayCardsEl = [...document.querySelectorAll<HTMLElement>('.today-card')];
-      const todayEmptyEl = document.querySelector<HTMLElement>('#todayEmpty');
-      const todayRegionButtonsEl = [...document.querySelectorAll<HTMLElement>('[data-today-region]')];
-      const todaySummaryLabelEl = document.querySelector<HTMLElement>('#todaySummaryLabel');
-      const todaySummaryTextEl = document.querySelector<HTMLElement>('#todaySummaryText');
-
-      const todayDayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-      const todayNow = new Date();
-      const todayAfterCutoff = todayNow.getHours() >= 7;
-      const todayTargetDate = new Date(todayNow);
-      if (todayAfterCutoff) todayTargetDate.setDate(todayTargetDate.getDate() + 1);
-      const todayTargetDay = todayDayNames[todayTargetDate.getDay()];
-      const todayLabel = todayAfterCutoff ? 'Tomorrow' : 'Today';
-
-      if (todayTitleEl) {
-        todayTitleEl.textContent = todayAfterCutoff ? 'Where are you posting tomorrow?' : 'Where are you posting today?';
-      }
-
-      if (todayEyebrowEl) {
-        todayEyebrowEl.textContent = todayLabel;
-      }
-
-      if (todaySubtitleEl) {
-        todaySubtitleEl.textContent = `Choose a region to see ${todayTargetDay}'s workouts.`;
-      }
-
-      if (todaySummaryLabelEl) {
-        todaySummaryLabelEl.textContent = `${todayLabel}'s workouts`;
-      }
-
-      if (todaySummaryTextEl) {
-        todaySummaryTextEl.textContent = `Select a region to see ${todayTargetDay}.`;
-      }
-
-      type TodaySchedule = {
-        day?: string;
-        time?: string;
-        city?: string;
-        location?: string;
-        mapUrl?: string;
-      };
-
-      function getScheduleForTargetDay(card: HTMLElement) {
-        try {
-          const schedule = JSON.parse(card.dataset.schedule || '[]') as TodaySchedule[];
-          return schedule.find((item) => String(item.day || '').toLowerCase() === todayTargetDay.toLowerCase());
-        } catch {
-          return null;
-        }
-      }
-
-      function showTodayRegion(region: string) {
-        let visible = 0;
-
-        todayRegionButtonsEl.forEach((button) => {
-          button.classList.toggle('is-active', button.dataset.todayRegion === region);
-        });
-
-        if (todayGridEl) todayGridEl.hidden = false;
-
-        todayCardsEl.forEach((card) => {
-          const regionMatch = card.dataset.region === region;
-          const slot = getScheduleForTargetDay(card);
-          const fallbackDayMatch = (card.dataset.fallbackDays || '').includes(todayTargetDay.toLowerCase());
-          const show = regionMatch && (slot || fallbackDayMatch);
-
-          card.hidden = !show;
-
-          if (show) {
-            visible++;
-
-            const meta = card.querySelector('.today-card-meta');
-            const link = card.querySelector<HTMLAnchorElement>('.map-link');
-            const title = card.querySelector('h3')?.textContent || 'workout';
-
-            const time = slot?.time || card.dataset.fallbackTime || '';
-            const city = slot?.city || '';
-            const location = slot?.location || '';
-            const mapUrl = slot?.mapUrl || card.dataset.fallbackMap || link?.href;
-
-            if (meta) {
-              meta.textContent = [region, city, time, location].filter(Boolean).join(' • ');
-            }
-
-            if (link && mapUrl) {
-              link.href = mapUrl;
-              link.setAttribute('aria-label', `Directions to ${title}`);
-            }
-          }
-        });
-
-        if (todaySummaryTextEl) {
-          todaySummaryTextEl.textContent = visible
-            ? `${visible} ${todayTargetDay} workout${visible === 1 ? '' : 's'} in ${region}.`
-            : `No listed ${todayTargetDay} workouts in ${region}.`;
-        }
-
-        if (todayEmptyEl) {
-          todayEmptyEl.textContent = visible
-            ? ''
-            : `No listed ${todayTargetDay} workouts found in ${region}.`;
-          todayEmptyEl.hidden = visible !== 0;
-        }
-      }
-
-      todayRegionButtonsEl.forEach((button) => {
-        button.addEventListener('click', () => showTodayRegion(button.dataset.todayRegion || ''));
-      });
-
-      if (defaultRegion !== 'all') showTodayRegion(defaultRegion);
-
-    </script>
-  </body>
-</html>
+    }catch{/* Saved groups are optional. */}
+    nav.hidden=!nav.querySelector('a');
+  }
+  loadSaved();window.addEventListener('pageshow',loadSaved);window.addEventListener('storage',loadSaved);
+</script>

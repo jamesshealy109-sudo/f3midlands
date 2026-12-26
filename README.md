@@ -31,19 +31,19 @@ F3_NATION_API_KEY
 
 ## Site scope
 
-The workflow contains:
+The production workflow selects Lexington, Columbia, Lake Murray, Camden and Saluda using their official region IDs.
 
 ```text
-F3_TARGET_ORG_NAMES=Lexington,Columbia,Lake Murray,Camden,Saluda
+F3_TARGET_ORG_IDS=25207,25156,25198,25138,42760
 ```
 
-These names only select which official F3 organizations and their descendant AOs belong on this site. All AO content and counts still come from F3 Nation. The resolver supports official names such as `F3 Lexington`.
+The sync collects paginated results and checks that every region has public workouts. See the [sync and validation guide](docs/sync.md) for release checks. The template displays a warning when the schedule is over a day old.
 
-When an organization name is ambiguous, replace the names with exact official IDs:
+## Media and first visits
 
-```text
-F3_TARGET_ORG_IDS=123,456,789
-```
+The [private review guide](docs/media-review.md) explains the Gmail rule. Each workout page prepares a message in the contributor's mail app. No public upload endpoint is provided. Selecting a group on the first-visit form does not send files to the media inbox.
+
+The homepage gallery uses selected 2025 and 2026 F3 Olympics photos. The featured group rotates weekly among all listed AOs. The interactive map loads on demand. The default map uses OpenStreetMap tiles and attribution. The optional location action sorts on the visitor's device.
 
 ## Deployment behavior
 
@@ -53,11 +53,13 @@ The build runs every six hours, on pushes to `main`, and on manual workflow runs
 
 ```bash
 npm ci
+npm test
 npm run sync:aos:test
+npm run check
 npm run build:static
 ```
 
-For a live local build, copy `.env.example` to `.env`, add a valid API key, and run:
+The fixture test is a dry run. A clean checkout ships an empty directory until a sync runs. For a fresh local build, copy `.env.example` to `.env`, add a valid API key, select the region IDs above, and run:
 
 ```bash
 npm run build

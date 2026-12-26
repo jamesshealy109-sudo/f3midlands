@@ -1,0 +1,83 @@
+---
+import { aoSlug, SITE_URL, type AoListing } from '../lib/seo';
+import { DAYS, weeklySessions, workoutTypes } from '../lib/finder';
+import '../styles/finder.css';
+
+interface Props { aos: AoListing[]; scope?: string }
+const { aos, scope = 'all regions' } = Astro.props;
+const weekly = aos.flatMap(ao => weeklySessions(ao, aoSlug(ao)));
+const kinds = [...new Set(weekly.flatMap(session => workoutTypes(session.type)))].sort();
+---
+<section id="find" aria-labelledby="finder-title" data-site={SITE_URL}>
+  <div class="wf-heading" id="today">
+    <h2 id="finder-title">Find a workout</h2>
+    <span id="wf-clock">Eastern time</span>
+  </div>
+  <div id="wf-browser" hidden>
+    <div class="wf-tools" role="search" aria-label="Find a workout">
+      <label class="wf-search">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+          <circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5.5 5.5"/>
+        </svg>
+        <input id="town" type="search" placeholder="Town, ZIP or workout" autocomplete="off"
+          aria-label={'Search ' + scope + ' by town, ZIP, workout name, type or meeting place'} />
+      </label>
+      <select id="weekday" aria-label="Workout day">
+        <option value="">All days</option>
+        {[...DAYS.slice(1), DAYS[0]].map(day => <option>{day}</option>)}
+      </select>
+      <select id="kind" aria-label="Workout type">
+        <option value="">All types</option>
+        {kinds.map(kind => <option>{kind}</option>)}
+      </select>
+    </div>
+    <div class="wf-actions">
+      <button id="wf-locate" type="button" aria-pressed="false">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.5"/>
+          <path d="M12 1v4m0 14v4M1 12h4m14 0h4" />
+        </svg>
+        <span>Use my location</span>
+      </button>
+      <slot name="actions" />
+      <button id="wf-reset" type="button" hidden>Clear filters</button>
+    </div>
+    <div id="wf-status" role="status"></div>
+    <div id="matches" role="status" aria-atomic="true"></div>
+    <p id="wf-empty" hidden>Try a different town, workout or day.</p>
+    <div id="sessions"></div>
+    <div class="wf-foot">
+      <span id="wf-showing" role="status"></span>
+      <button id="moreRows" type="button" aria-controls="sessions" hidden>More workouts ↓</button>
+    </div>
+  </div>
+  <noscript>
+    <p>Choose a group for its weekly schedule and directions.</p>
+    <ul>{aos.map(ao => <li><a href={'/workouts/' + aoSlug(ao) + '/'}>{ao.name} · {ao.city || ao.region}</a></li>)}</ul>
+  </noscript>
+  <template id="wf-item">
+    <details class="wf-item">
+      <summary>
+        <span class="wf-at"><small></small><b></b></span>
+        <span class="wf-spot"><b></b><small></small></span>
+        <span class="wf-expand" aria-hidden="true"></span>
+      </summary>
+      <div class="wf-place">
+        <b class="wf-address"></b>
+        <span class="wf-visit"></span>
+        <div class="wf-links">
+          <a class="wf-map" target="_blank" rel="noopener noreferrer">Get directions</a>
+          <a class="wf-detail">Group details</a>
+          <a class="wf-calendar" download>Add to calendar</a>
+          <button class="wf-share" type="button">Share group</button>
+        </div>
+        <span class="wf-feedback" role="status"></span>
+      </div>
+    </details>
+  </template>
+  <script id="wf-data" type="application/json" is:inline set:html={JSON.stringify(weekly).replaceAll('<', '\\u003c')}></script>
+</section>
+<script>
+  import { mountFinder } from '../lib/finder-client';
+  mountFinder(document.getElementById('find')!);
+</script>

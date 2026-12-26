@@ -9,25 +9,22 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
-  group: pages
+  group: pages-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    environment:
-      name: github-pages
-
     env:
-      F3_NATION_API_KEY: ${{ secrets.F3_NATION_API_KEY }}
       F3_API_CLIENT: f3-midlands-site
-      F3_TARGET_ORG_NAMES: Lexington,Columbia,Lake Murray,Camden,Saluda
-      F3_MIN_AO_COUNT: '5'
+      # Lexington (SC), Columbia, Lake Murray, Camden, Saluda
+      F3_TARGET_ORG_IDS: '25207,25156,25198,25138,42760'
+      # Last known good deployment had 78 listings and 155 events across five regions.
+      F3_MIN_AO_COUNT: '60'
+      F3_MIN_EVENT_COUNT: '120'
       NPM_CONFIG_REGISTRY: https://registry.npmjs.org/
 
     steps:
@@ -41,14 +38,8 @@ jobs:
           registry-url: https://registry.npmjs.org
           package-manager-cache: false
 
-      - name: Verify F3 Nation secret is available
-        shell: bash
-        run: |
-          if [[ -z "${F3_NATION_API_KEY:-}" ]]; then
-            echo "::error title=F3 Nation API key unavailable::Add F3_NATION_API_KEY under Settings > Secrets and variables > Actions > Repository secrets."
-            exit 1
-          fi
-          echo "F3_NATION_API_KEY is available to the workflow (${#F3_NATION_API_KEY} characters)."
+      - name: Test schedule refresh, finder and submission drafts
+        run: npm test
 
       - name: Sanitize npm lockfile and configuration
         shell: bash
@@ -127,18 +118,35 @@ jobs:
             --loglevel=http
 
       - name: Generate complete AO directory from F3 Nation
+        env:
+          F3_NATION_API_KEY: ${{ secrets.F3_NATION_API_KEY }}
         run: npm run sync:aos
+
+      - name: Record schedule freshness
+        run: |
+          node -e 'const {lastSync, aoCount, eventCount} = require("./src/data/sync-info.json");
+            if (!lastSync) throw Error("F3 sync date missing");
+            console.log(`F3 Nation refreshed ${lastSync} · ${aoCount} AOs · ${eventCount} workout events`)' >> "$GITHUB_STEP_SUMMARY"
 
       - name: Build Astro site
         run: npm run build:static
 
+      - name: Verify the generated schedule and AO media forms
+        run: node scripts/verify-site.mjs
+
       - name: Upload Pages artifact
+        if: github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@v3
         with:
           path: ./dist
 
   deploy:
+    if: github.ref == 'refs/heads/main'
     needs: build
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment:
